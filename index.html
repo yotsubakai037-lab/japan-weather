@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日本の天気</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      font-family: 'Helvetica Neue', 'Hiragino Kaku Gothic ProN', sans-serif;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+      transition: background 1.5s ease;
+    }
+
+    /* 時間帯ごとの背景 */
+    body.time-dawn    { background: linear-gradient(160deg, #1a1a2e, #4a2040, #c0614a); }
+    body.time-morning { background: linear-gradient(160deg, #1b6ca8, #4da8da, #f9d976); }
+    body.time-noon    { background: linear-gradient(160deg, #1565c0, #42a5f5, #80deea); }
+    body.time-evening { background: linear-gradient(160deg, #b34700, #e65c00, #f9d423); }
+    body.time-dusk    { background: linear-gradient(160deg, #1a1a2e, #6a3093, #a044ff); }
+    body.time-night   { background: linear-gradient(160deg, #0d0d1a, #0f2027, #1a3a4a); }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 300;
+      letter-spacing: 0.2em;
+      opacity: 0.8;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 0.75rem;
+      opacity: 0.45;
+      letter-spacing: 0.1em;
+      margin-bottom: 28px;
+    }
+
+    .refresh-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 50px;
+      color: #fff;
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      padding: 8px 20px;
+      cursor: pointer;
+      margin-bottom: 36px;
+      transition: background 0.2s, transform 0.15s;
+      backdrop-filter: blur(8px);
+    }
+
+    .refresh-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      transform: scale(1.04);
+    }
+
+    .refresh-btn:active { transform: scale(0.97); }
+
+    .refresh-btn .icon {
+      font-size: 0.9rem;
+      display: inline-block;
+      transition: transform 0.4s;
+    }
+
+    .refresh-btn.spinning .icon {
+      animation: spin 0.7s linear infinite;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      width: 100%;
+      max-width: 960px;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 28px 24px;
+      backdrop-filter: blur(12px);
+      transition: transform 0.2s, box-shadow 0.2s;
+      cursor: default;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+    }
+
+    .city-name {
+      font-size: 0.85rem;
+      font-weight: 400;
+      letter-spacing: 0.15em;
+      opacity: 0.6;
+      margin-bottom: 14px;
+    }
+
+    .weather-icon {
+      font-size: 3rem;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    .temperature {
+      font-size: 2.8rem;
+      font-weight: 200;
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+
+    .temperature sup {
+      font-size: 1.2rem;
+      font-weight: 400;
+      opacity: 0.6;
+      vertical-align: super;
+    }
+
+    .condition {
+      font-size: 0.8rem;
+      opacity: 0.55;
+      margin-bottom: 18px;
+      letter-spacing: 0.05em;
+    }
+
+    .details {
+      display: flex;
+      gap: 16px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 14px;
+    }
+
+    .detail {
+      font-size: 0.72rem;
+      opacity: 0.5;
+      line-height: 1.6;
+    }
+
+    .detail span {
+      display: block;
+      opacity: 1;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: #a8d8f0;
+    }
+
+    .loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      opacity: 0.5;
+      grid-column: 1 / -1;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg {
+      font-size: 0.75rem;
+      color: #ff8888;
+      opacity: 0.8;
+      margin-top: 6px;
+    }
+
+    .updated-at {
+      margin-top: 36px;
+      font-size: 0.7rem;
+      opacity: 0.3;
+      letter-spacing: 0.08em;
+    }
+
+    .time-badge {
+      font-size: 0.7rem;
+      opacity: 0.4;
+      letter-spacing: 0.1em;
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>JAPAN WEATHER</h1>
+  <p class="subtitle">日本各地の現在の天気</p>
+  <p class="time-badge" id="time-badge"></p>
+
+  <button class="refresh-btn" id="refresh-btn" onclick="onRefresh()">
+    <span class="icon">↻</span> 更新
+  </button>
+
+  <div class="grid" id="grid">
+    <div class="loading">
+      <div class="spinner"></div>
+      <p style="font-size:0.8rem">データを取得中...</p>
+    </div>
+  </div>
+
+  <p class="updated-at" id="updated-at"></p>
+
+  <script>
+    const cities = [
+      { name: '東京',  lat: 35.6762, lon: 139.6503 },
+      { name: '大阪',  lat: 34.6937, lon: 135.5022 },
+      { name: '札幌',  lat: 43.0618, lon: 141.3545 },
+      { name: '福岡',  lat: 33.5904, lon: 130.4017 },
+      { name: '那覇',  lat: 26.2124, lon: 127.6809 },
+      { name: '仙台',  lat: 38.2688, lon: 140.8721 },
+      { name: '岡山',  lat: 34.6618, lon: 133.9344 },
+    ];
+
+    const WMO_ICONS = {
+      0:  ['☀️', '快晴'],
+      1:  ['🌤', 'おおむね晴れ'],
+      2:  ['⛅', '一部曇り'],
+      3:  ['☁️', '曇り'],
+      45: ['🌫', '霧'],
+      48: ['🌫', '霧氷'],
+      51: ['🌦', '霧雨（弱）'],
+      53: ['🌦', '霧雨'],
+      55: ['🌦', '霧雨（強）'],
+      61: ['🌧', '小雨'],
+      63: ['🌧', '雨'],
+      65: ['🌧', '大雨'],
+      71: ['🌨', '小雪'],
+      73: ['🌨', '雪'],
+      75: ['❄️', '大雪'],
+      77: ['🌨', 'あられ'],
+      80: ['🌦', 'にわか雨（弱）'],
+      81: ['🌦', 'にわか雨'],
+      82: ['⛈', 'にわか大雨'],
+      85: ['🌨', 'にわか雪'],
+      86: ['🌨', 'にわか大雪'],
+      95: ['⛈', '雷雨'],
+      96: ['⛈', '雷・ひょう'],
+      99: ['⛈', '激しい雷雨'],
+    };
+
+    // 時間帯クラスと表示名
+    function getTimeOfDay(hour) {
+      if (hour >= 4  && hour < 6)  return ['time-dawn',    '夜明け 🌅'];
+      if (hour >= 6  && hour < 10) return ['time-morning', '朝 🌄'];
+      if (hour >= 10 && hour < 16) return ['time-noon',    '昼 ☀️'];
+      if (hour >= 16 && hour < 18) return ['time-evening', '夕方 🌇'];
+      if (hour >= 18 && hour < 21) return ['time-dusk',    '宵 🌆'];
+      return ['time-night', '夜 🌙'];
+    }
+
+    function applyTimeBackground() {
+      const now = new Date();
+      const jstHour = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Tokyo' })).getHours();
+      const [cls, label] = getTimeOfDay(jstHour);
+
+      document.body.className = cls;
+      document.getElementById('time-badge').textContent = label;
+    }
+
+    function getWeatherInfo(code) {
+      return WMO_ICONS[code] ?? ['🌡', '不明'];
+    }
+
+    async function fetchCity(city) {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}`
+        + `&current=temperature_2m,weathercode,windspeed_10m,relativehumidity_2m`
+        + `&timezone=Asia%2FTokyo`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('fetch failed');
+      return res.json();
+    }
+
+    function buildCard(city, data) {
+      const c = data.current;
+      const [icon, label] = getWeatherInfo(c.weathercode);
+      const temp = Math.round(c.temperature_2m);
+      const humidity = c.relativehumidity_2m;
+      const wind = Math.round(c.windspeed_10m);
+
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="city-name">${city.name}</div>
+        <span class="weather-icon">${icon}</span>
+        <div class="temperature">${temp}<sup>°C</sup></div>
+        <div class="condition">${label}</div>
+        <div class="details">
+          <div class="detail">湿度<span>${humidity}%</span></div>
+          <div class="detail">風速<span>${wind} km/h</span></div>
+        </div>
+      `;
+      return card;
+    }
+
+    function buildErrorCard(city, msg) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="city-name">${city.name}</div>
+        <span class="weather-icon">❓</span>
+        <div class="condition">データ取得失敗</div>
+        <div class="error-msg">${msg}</div>
+      `;
+      return card;
+    }
+
+    async function loadAll() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '<div class="loading"><div class="spinner"></div><p style="font-size:0.8rem">データを取得中...</p></div>';
+
+      applyTimeBackground();
+
+      const results = await Promise.allSettled(cities.map(fetchCity));
+
+      grid.innerHTML = '';
+      cities.forEach((city, i) => {
+        const result = results[i];
+        if (result.status === 'fulfilled') {
+          grid.appendChild(buildCard(city, result.value));
+        } else {
+          grid.appendChild(buildErrorCard(city, result.reason?.message ?? 'error'));
+        }
+      });
+
+      const now = new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+      document.getElementById('updated-at').textContent = `最終更新: ${now}`;
+    }
+
+    async function onRefresh() {
+      const btn = document.getElementById('refresh-btn');
+      btn.classList.add('spinning');
+      btn.disabled = true;
+      await loadAll();
+      btn.classList.remove('spinning');
+      btn.disabled = false;
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>
